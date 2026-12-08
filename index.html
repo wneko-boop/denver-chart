@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F2F5F4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E1618" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Denver chart">
+<title>Denver II–style developmental chart</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<style>
+  :root{
+    --bg:#F2F5F4; --surface:#FFFFFF; --ink:#17252B; --muted:#56666D; --faint:#86959B;
+    --rule:#D9E1DF; --grid:#EBF0EF;
+    --line:#C8323C; --line-soft:rgba(200,50,60,.14);
+    --ps:#21857B; --fm:#6652C0; --la:#B5760C; --gm:#2D6BB3;
+    --ok:#2E7D52; --warn:#B86E05; --bad:#B8323B;
+    --hl:rgba(23,37,43,.045);
+    --font:-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0E1618; --surface:#152023; --ink:#E4EDEB; --muted:#9DAEB2; --faint:#6F8287;
+      --rule:#263639; --grid:#1B292C;
+      --line:#FF5D66; --line-soft:rgba(255,93,102,.16);
+      --ps:#4DC3B6; --fm:#A090F2; --la:#E8AF48; --gm:#62A2EE;
+      --ok:#5CC48A; --warn:#EDA640; --bad:#FF6C74;
+      --hl:rgba(228,237,235,.05);
+      color-scheme: dark;
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+  button,select,input{font:inherit;color:inherit;touch-action:manipulation}
+  .viewswitch{display:none}
+  .about-btn{display:inline-flex;align-items:center;height:34px;margin-top:12px;padding:0 14px;border:1px solid var(--rule);border-radius:999px;background:var(--surface);font-size:14px;cursor:pointer}
+  .hint-short{display:none}
+  :focus-visible{outline:2px solid var(--gm);outline-offset:2px;border-radius:6px}
+
+  .page{max-width:1320px;margin:0 auto;padding:24px 20px 48px}
+  .intro{max-width:68ch;margin-bottom:18px}
+  .intro h1{font-size:clamp(1.45rem,2.6vw,2rem);line-height:1.15;margin:0 0 6px;letter-spacing:-.01em}
+  .intro p{margin:0;color:var(--muted)}
+
+  /* Controls */
+  .controls{
+    position:sticky;top:0;z-index:30;
+    display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"readout slider picker";
+    gap:28px;align-items:center;
+    margin:0 -20px 22px;padding:14px 20px;
+    background:color-mix(in srgb,var(--bg) 90%,transparent);
+    -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--rule);
+  }
+  .readout{grid-area:readout;min-width:150px}
+  .readout .big{font-size:2.3rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;display:flex;align-items:baseline;gap:6px}
+  .readout .unit{font-size:1rem;font-weight:400;color:var(--muted)}
+  .readout .sub{font-size:.85rem;color:var(--muted);margin-top:4px}
+  .slider-block{grid-area:slider;--thumb:22px}
+  .picker{grid-area:picker;display:flex;gap:6px;align-items:center}
+  .picker button{width:38px;height:38px;border:1px solid var(--rule);background:var(--surface);border-radius:9px;font-size:1.15rem;cursor:pointer;line-height:1}
+  .picker button:hover{border-color:var(--faint)}
+  .picker button:disabled{opacity:.4;cursor:default}
+  .picker select{height:38px;min-width:200px;padding:0 10px;border:1px solid var(--rule);background:var(--surface);border-radius:9px;cursor:pointer}
+
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:30px;background:transparent;margin:0;cursor:pointer;--fill:0%}
+  input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(to right,var(--line) 0 var(--fill),var(--rule) var(--fill) 100%)}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;box-sizing:border-box;width:var(--thumb);height:var(--thumb);margin-top:calc((6px - var(--thumb)) / 2);border-radius:50%;background:var(--surface);border:3px solid var(--line);box-shadow:0 1px 4px rgba(0,0,0,.2)}
+  input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--rule)}
+  input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--line)}
+  input[type=range]::-moz-range-thumb{width:calc(var(--thumb) - 6px);height:calc(var(--thumb) - 6px);border-radius:50%;background:var(--surface);border:3px solid var(--line);box-shadow:0 1px 4px rgba(0,0,0,.2)}
+  .scale{position:relative;height:16px;margin-top:2px}
+  .scale span{position:absolute;left:calc(var(--p) * (100% - var(--thumb)) + var(--thumb) / 2);transform:translateX(-50%);font-size:11.5px;color:var(--faint);white-space:nowrap}
+
+  /* Layout */
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:24px;align-items:start}
+
+  .chart-panel{background:var(--surface);border:1px solid var(--rule);border-radius:14px;overflow:hidden;min-width:0}
+  .panel-head{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--rule)}
+  .panel-head h2{font-size:1.05rem;margin:0}
+  .legend{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:12.5px}
+  .legend p{margin:0;max-width:30ch;line-height:1.35}
+  .pane{overflow:auto;max-height:calc(100vh - var(--ctrl-h,90px) - 110px);min-height:360px;overscroll-behavior:contain}
+  .axis-wrap{position:sticky;top:0;z-index:3;background:var(--surface);border-bottom:1px solid var(--rule)}
+  .pane svg{display:block}
+  #axis{touch-action:none;cursor:ew-resize}
+  #chart{cursor:crosshair}
+  svg text{font-family:var(--font)}
+
+  .yr{font-size:12px;font-weight:700;fill:var(--ink)}
+  .mo{font-size:10.5px;fill:var(--faint)}
+  .tk{stroke:var(--faint)}
+  .axis-base{stroke:var(--rule)}
+  .pill rect{fill:var(--line)}
+  .pill text{fill:#fff;font-size:11px;font-weight:700}
+  .pill,#ageG{transition:transform .28s cubic-bezier(.3,.7,.2,1)}
+  .ageline{stroke:var(--line);stroke-width:2}
+  .ageglow{stroke:var(--line-soft);stroke-width:10}
+  .g-major{stroke:var(--rule)}
+  .g-minor{stroke:var(--grid)}
+  .dname{font-size:12.5px;font-weight:700}
+  .drule{stroke:var(--rule)}
+  .row{opacity:.38;transition:opacity .2s}
+  .row.past{opacity:.6}
+  .row.on{opacity:1}
+  .rowbg{fill:transparent}
+  .row.on .rowbg{fill:var(--hl)}
+  .bar{fill:color-mix(in srgb,var(--c) 20%,var(--surface));stroke:var(--c);stroke-width:1}
+  .bar-hi{fill:var(--c)}
+  .tick{stroke:var(--c);stroke-width:2}
+  .lbl{font-size:12px;fill:var(--ink)}
+  .row.on .lbl{font-weight:700}
+
+  /* List */
+  .list-panel{position:sticky;top:calc(var(--ctrl-h,90px) + 14px);max-height:calc(100vh - var(--ctrl-h,90px) - 28px);display:flex;flex-direction:column;min-width:0}
+  .tabs{display:grid;grid-template-columns:repeat(3,1fr);background:var(--surface);border:1px solid var(--rule);border-radius:11px;padding:3px;gap:3px}
+  .tabs button{border:0;background:transparent;border-radius:8px;padding:7px 4px;font-size:13px;color:var(--muted);cursor:pointer;line-height:1.2}
+  .tabs button[aria-selected="true"]{background:var(--ink);color:var(--surface);font-weight:700}
+  .tabs .count{display:block;font-size:11.5px;font-variant-numeric:tabular-nums;opacity:.8;margin-top:1px}
+  .list-caption{font-size:12.5px;color:var(--muted);margin:10px 2px 4px}
+  #list{overflow:auto;padding-right:4px;flex:1}
+  .group{margin-top:14px}
+  .group h3{display:flex;align-items:center;gap:8px;font-size:13.5px;margin:0 0 6px}
+  .group h3 i{width:9px;height:9px;border-radius:50%;background:var(--c)}
+  .group h3 span{color:var(--faint);font-weight:400}
+  .group ul{list-style:none;margin:0;padding:0}
+  .item{padding:9px 0 10px;border-top:1px solid var(--rule)}
+  .item-row{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+  .item .name{font-size:14px}
+  .item .pct{font-weight:700;font-variant-numeric:tabular-nums;font-size:15px}
+  .meter{position:relative;height:5px;border-radius:3px;background:var(--grid);margin:6px 0 5px;overflow:hidden}
+  .meter .fill{position:absolute;inset:0 auto 0 0;background:var(--c);border-radius:3px;transition:width .25s}
+  .meter i{position:absolute;top:0;bottom:0;width:1px;background:var(--surface)}
+  .meta{display:flex;justify-content:space-between;font-size:12px}
+  .meta .range{color:var(--faint);font-variant-numeric:tabular-nums}
+  .st-upcoming .status{color:var(--faint)}
+  .st-window .status{color:var(--ok)}
+  .st-caution .status{color:var(--warn)}
+  .st-expected .status{color:var(--bad)}
+  .empty{color:var(--muted);font-size:14px;padding:18px 2px}
+
+  .note{margin-top:28px;max-width:80ch;font-size:12.5px;color:var(--muted);border-top:1px solid var(--rule);padding-top:14px}
+  .note p{margin:0 0 6px}
+
+  @media (max-width:1020px){
+    .layout{grid-template-columns:1fr}
+    .list-panel{position:static;max-height:none}
+    #list{overflow:visible}
+  }
+  @media (max-width:720px){
+    .page{padding:18px 14px 40px}
+    .controls{grid-template-columns:1fr auto;grid-template-areas:"readout picker" "slider slider";gap:10px 12px;margin:0 -14px 18px;padding:10px 14px}
+    .readout{min-width:0}
+    .readout .big{font-size:1.9rem}
+    .picker select{min-width:0;width:148px}
+    .pane{max-height:65vh}
+    .legend p{display:none}
+  }
+  /* About dialog */
+  .about{border:1px solid var(--rule);border-radius:16px;background:var(--surface);color:var(--ink);padding:20px 20px 16px;width:min(92vw,520px);font-size:14.5px}
+  .about::backdrop{background:rgba(0,0,0,.4)}
+  .about h2{font-size:1.1rem;margin:0 0 10px}
+  .about p{margin:0 0 10px;color:var(--muted)}
+  .about{max-height:85vh;max-height:85dvh;overflow:auto}
+  .about h3{font-size:.95rem;margin:18px 0 8px;padding-top:14px;border-top:1px solid var(--rule)}
+  .field{display:block;font-weight:700;font-size:14px;margin-bottom:6px}
+  .date-input{display:block;width:100%;height:46px;padding:0 12px;border:1px solid var(--rule);border-radius:11px;background:var(--bg);color:var(--ink);font-size:16px;text-align:left}
+  .help{font-size:13px;margin:8px 0 12px}
+  .dlg-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .btn{height:46px;border-radius:11px;font-size:16px;font-weight:700;cursor:pointer;border:1px solid var(--rule)}
+  .btn.primary{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+  .btn.secondary{background:var(--surface);color:var(--ink)}
+  .btn.wide{display:block;width:100%;margin-top:6px}
+
+  /* ---------- iPhone: full-screen app layout ---------- */
+  @media (max-width:600px), (pointer:coarse) and (max-height:500px){
+    html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+    .page{height:100vh;height:100dvh;display:flex;flex-direction:column;max-width:none;padding:0}
+
+    .intro{order:1;display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:none;margin:0;
+      padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 16px) 10px calc(env(safe-area-inset-left) + 16px)}
+    .intro h1{font-size:1.06rem;margin:0;letter-spacing:0}
+    .intro p{display:none}
+    .about-btn{display:inline-flex;align-items:center;flex:none;margin-top:0;height:34px;padding:0 14px;border:1px solid var(--rule);border-radius:999px;background:var(--surface);font-size:14px;cursor:pointer}
+
+    .viewswitch{order:2;display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;border:1px solid var(--rule);border-radius:11px;background:var(--surface);
+      margin:0 calc(env(safe-area-inset-right) + 16px) 10px calc(env(safe-area-inset-left) + 16px)}
+    .viewswitch button{height:38px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px}
+    .viewswitch button[aria-selected="true"]{background:var(--ink);color:var(--surface);font-weight:700}
+    .vs-count{min-width:22px;height:20px;padding:0 6px;border-radius:10px;background:var(--line);color:#fff;font-size:12px;font-weight:700;line-height:20px;font-variant-numeric:tabular-nums}
+
+    .layout{order:3;flex:1;min-height:0;display:flex;flex-direction:column;align-items:stretch;gap:0;
+      padding:0 calc(env(safe-area-inset-right) + 16px) 10px calc(env(safe-area-inset-left) + 16px)}
+    .chart-panel,.list-panel{flex:1;min-height:0;display:flex;flex-direction:column}
+    .page[data-view="chart"] .list-panel{display:none}
+    .page[data-view="list"] .chart-panel{display:none}
+    .chart-panel{border-radius:12px}
+    .panel-head{padding:8px 12px;justify-content:flex-start}
+    .panel-head h2{display:none}
+    .legend{flex:1;min-width:0;gap:10px}
+    .legend svg{flex:none}
+    .legend p{display:block;font-size:12px;max-width:none;flex:1;min-width:0}
+    .h-long{display:none}
+    .hint-long{display:none}
+    .hint-short{display:inline}
+    .pane{flex:1;min-height:0;max-height:none;-webkit-overflow-scrolling:touch}
+
+    .list-panel{position:static;max-height:none}
+    .tabs button{min-height:44px;font-size:13px}
+    #list{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-bottom:8px}
+    .item{padding:11px 0 12px}
+    .item .name{font-size:15px}
+
+    .controls{order:4;position:relative;top:auto;z-index:5;margin:0;border-bottom:0;border-top:1px solid var(--rule);
+      background:color-mix(in srgb,var(--surface) 92%,transparent);
+      grid-template-columns:1fr auto;grid-template-areas:"readout picker" "slider slider";gap:4px 12px;
+      padding:10px calc(env(safe-area-inset-right) + 16px) calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 16px)}
+    .readout{min-width:0}
+    .readout .big{font-size:2rem}
+    .readout .sub{margin-top:2px}
+    .slider-block{--thumb:30px}
+    input[type=range]{height:44px}
+    .picker{gap:6px}
+    .picker button{width:44px;height:44px;font-size:1.35rem;border-radius:11px}
+    .picker select{height:44px;width:146px;min-width:0;font-size:16px;border-radius:11px;padding:0 8px}
+    .note{display:none}
+  }
+
+  /* iPhone landscape: chart and list side by side */
+  @media (pointer:coarse) and (max-height:500px) and (orientation:landscape){
+    .viewswitch{display:none}
+    .intro{padding-top:8px;padding-bottom:6px}
+    .layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:minmax(0,1fr);gap:12px}
+    .page[data-view] .chart-panel,.page[data-view] .list-panel{display:flex}
+    .panel-head{display:none}
+    .controls{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"readout slider picker";gap:18px;
+      padding-top:6px;padding-bottom:calc(env(safe-area-inset-bottom) + 6px)}
+    .readout .big{font-size:1.6rem}
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .pill,#ageG,.row,.meter .fill{transition:none}
+  }
+</style>
+</head>
+<body>
+<div class="page" id="page" data-view="chart">
+  <header class="intro">
+    <h1>Denver II–style <span class="h-long">developmental </span>chart</h1>
+    <p>Pick a child's age to draw the age line across the four domains. The list shows the milestones the line crosses and the share of children who typically pass each one at that age.</p>
+    <button type="button" class="about-btn" id="settingsBtn">Settings</button>
+  </header>
+
+  <div class="viewswitch" role="tablist" aria-label="View">
+    <button type="button" role="tab" data-view="chart" aria-selected="true">Chart</button>
+    <button type="button" role="tab" data-view="list" aria-selected="false">Milestones <span class="vs-count" id="vsCount"></span></button>
+  </div>
+
+  <section class="controls" id="controls" aria-label="Child's age">
+    <div class="readout" aria-live="polite">
+      <div class="big"><span id="ageNum">12</span><span class="unit" id="ageUnit">months</span></div>
+      <div class="sub" id="ageSub">1 year</div>
+    </div>
+    <div class="slider-block">
+      <input type="range" id="slider" min="0" max="72" step="1" value="12" aria-label="Age in months">
+      <div class="scale" aria-hidden="true">
+        <span style="--p:0">Birth</span><span style="--p:.1667">1 y</span><span style="--p:.3333">2 y</span><span style="--p:.5">3 y</span><span style="--p:.6667">4 y</span><span style="--p:.8333">5 y</span><span style="--p:1">6 y</span>
+      </div>
+    </div>
+    <div class="picker">
+      <button id="prev" type="button" aria-label="One month younger">−</button>
+      <select id="ageSelect" aria-label="Age in months"></select>
+      <button id="next" type="button" aria-label="One month older">+</button>
+    </div>
+  </section>
+
+  <main class="layout">
+    <section class="chart-panel" aria-label="Test form">
+      <div class="panel-head">
+        <h2>Test form</h2>
+        <div class="legend">
+          <svg width="196" height="36" viewBox="0 0 196 36" aria-hidden="true">
+            <defs><clipPath id="lgclip"><rect x="8" y="5" width="180" height="10" rx="5"/></clipPath></defs>
+            <rect x="8" y="5" width="180" height="10" rx="5" fill="color-mix(in srgb,var(--muted) 18%,var(--surface))" stroke="var(--muted)"/>
+            <rect x="128" y="5" width="60" height="10" fill="var(--muted)" clip-path="url(#lgclip)"/>
+            <line x1="62" x2="62" y1="3" y2="17" stroke="var(--muted)" stroke-width="2"/>
+            <text x="8" y="31" font-size="10.5" fill="var(--faint)">25%</text>
+            <text x="62" y="31" font-size="10.5" fill="var(--faint)" text-anchor="middle">50%</text>
+            <text x="128" y="31" font-size="10.5" fill="var(--faint)" text-anchor="middle">75%</text>
+            <text x="188" y="31" font-size="10.5" fill="var(--faint)" text-anchor="end">90%</text>
+          </svg>
+          <p><span class="hint-long">Share of children passing. Tap or drag the age scale to move the line; under 2 years the scale is stretched.</span><span class="hint-short">Share of children passing. Drag the top scale to move the line.</span></p>
+        </div>
+      </div>
+      <div class="pane" id="pane">
+        <div class="axis-wrap" id="axisWrap"><svg id="axis" role="slider" aria-label="Age scale"></svg></div>
+        <svg id="chart" aria-hidden="true"></svg>
+      </div>
+    </section>
+
+    <section class="list-panel" aria-label="Milestones at this age">
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="on" aria-selected="true">On the line<span class="count" id="c-on"></span></button>
+        <button type="button" role="tab" data-tab="past" aria-selected="false">Expected by now<span class="count" id="c-past"></span></button>
+        <button type="button" role="tab" data-tab="next" aria-selected="false">Coming next<span class="count" id="c-next"></span></button>
+      </div>
+      <p class="list-caption" id="caption"></p>
+      <div id="list"></div>
+    </section>
+  </main>
+
+  <footer class="note">
+    <p>The child's birth date is stored only on this device, never on the website.</p>
+    <p>The milestone ages in this file are approximate values drawn from general developmental literature, for illustration and teaching. They are not the official Denver II normative data, and this page is not a validated screening instrument.</p>
+    <p>For clinical screening, use the licensed Denver II form and manual. To match them, replace the values in the <code>MILESTONES</code> table near the bottom of this file with the 25th, 50th, 75th and 90th percentile ages from your form.</p>
+  </footer>
+</div>
+
+<dialog class="about" id="settings" aria-labelledby="settingsTitle">
+  <h2 id="settingsTitle">Settings</h2>
+  <label class="field" for="birthInput">Child's birth date</label>
+  <input type="date" id="birthInput" class="date-input">
+  <p class="help" id="birthHelp"></p>
+  <div class="dlg-actions">
+    <button type="button" class="btn secondary" id="birthClear">Clear</button>
+    <button type="button" class="btn primary" id="birthSave">Save</button>
+  </div>
+  <h3>About the data</h3>
+  <div id="aboutBody"></div>
+  <button type="button" class="btn secondary wide" id="settingsClose">Close</button>
+</dialog>
+
+<script>
+/* ------------------------------------------------------------------
+   MILESTONES: [domain, label, age at 25%, 50%, 75%, 90% passing (months)]
+   Illustrative approximations. Replace with values from your licensed
+   Denver II form for clinical use.
+------------------------------------------------------------------- */
+const MILESTONES = [
+  // Personal–social
+  ['ps','Regards faces',0,0.5,1,1.5],
+  ['ps','Smiles in response',0.7,1.2,1.7,2.2],
+  ['ps','Smiles spontaneously',1,1.6,2.4,3],
+  ['ps','Watches own hands',2,3,3.8,4.5],
+  ['ps','Feeds self a cracker',4.5,5.5,6.5,7.5],
+  ['ps','Wary of strangers',6,7.5,9,10],
+  ['ps','Plays clapping games',7,8.5,10,11.5],
+  ['ps','Waves bye-bye',7,9,11,13],
+  ['ps','Points to show wants',8,10,12,14],
+  ['ps','Rolls a ball back to adult',9.5,11,13.5,16],
+  ['ps','Drinks from an open cup',11,13,15.5,18],
+  ['ps','Copies household tasks',12,14,16.5,19],
+  ['ps','Helps take off clothes',13,15,18,21],
+  ['ps','Uses a spoon, spilling little',13,15.5,18,21],
+  ['ps','Pretend-feeds a doll',15,17,20,23],
+  ['ps','Brushes teeth with help',18,24,30,36],
+  ['ps','Washes and dries hands',20,24,29,34],
+  ['ps','Pulls on a shirt',24,30,36,42],
+  ['ps','Names a friend',26,32,38,44],
+  ['ps','Plays turn-taking games',36,42,48,56],
+  ['ps','Dresses without help',36,42,50,58],
+  ['ps','Brushes teeth alone',40,48,56,64],
+  ['ps','Makes a simple snack',44,50,57,64],
+  // Fine motor–adaptive
+  ['fm','Follows object to midline',0,0.5,1,1.5],
+  ['fm','Follows object past midline',0.8,1.5,2.2,3],
+  ['fm','Brings hands together',1.5,2.5,3.2,4],
+  ['fm','Holds a rattle',2,3,3.6,4.2],
+  ['fm','Tracks object side to side',2,3,3.8,4.5],
+  ['fm','Reaches for a toy',3.5,4.3,5,5.8],
+  ['fm','Passes toy hand to hand',5,5.8,6.8,7.5],
+  ['fm','Rakes at small objects',5,6,7,8],
+  ['fm','Thumb–finger grasp',7,8.5,9.5,11],
+  ['fm','Bangs two toys together',7,8.5,10,12],
+  ['fm','Neat pincer grasp',9,10.5,12,14],
+  ['fm','Drops a block into a cup',10,11.5,13,15],
+  ['fm','Scribbles',12,13.5,15,17],
+  ['fm','Stacks 2 blocks',13,15,17,20],
+  ['fm','Stacks 4 blocks',15,18,21,24],
+  ['fm','Stacks 6 blocks',20,23,27,30],
+  ['fm','Imitates a vertical stroke',20,26,32,38],
+  ['fm','Stacks 8 blocks',26,32,38,44],
+  ['fm','Copies a circle',30,36,42,48],
+  ['fm','Picks the longer line',34,40,46,54],
+  ['fm','Copies a cross',38,44,50,56],
+  ['fm','Draws a person, 3 parts',40,46,52,60],
+  ['fm','Copies a square',48,55,62,70],
+  ['fm','Draws a person, 6 parts',52,59,65,72],
+  // Language
+  ['la','Startles or quiets to sound',0,0.5,1,1.5],
+  ['la','Coos',0.5,1,1.5,2],
+  ['la','Laughs',1.5,2.3,3,4],
+  ['la','Squeals',2,3,4,4.8],
+  ['la','Turns toward a voice',3.5,4.5,5.5,6.5],
+  ['la','Babbles single syllables',5,6,7,8],
+  ['la','Turns to own name',5,6,7.5,9],
+  ['la','Babbles repeated syllables',6,7,8.5,10],
+  ['la','Says “mama” or “dada” with meaning',8,10,12,13.5],
+  ['la','Jabbers with intonation',9,11,13,15],
+  ['la','Says one other word',10,12,14,16],
+  ['la','Says three words',12,14,16.5,20],
+  ['la','Points to 2 pictures',15,18,21,24],
+  ['la','Points to 4 body parts',16,19,22,25],
+  ['la','Names one picture',17,20,23,27],
+  ['la','Puts two words together',18,21,24,27],
+  ['la','Speech half understood',20,25,30,36],
+  ['la','Names 4 pictures',22,27,32,38],
+  ['la','Shows 2 actions in pictures',24,28,33,38],
+  ['la','Uses plurals',26,32,38,44],
+  ['la','Answers simple “what if” questions',28,34,40,46],
+  ['la','Names one color',28,34,40,48],
+  ['la','Speech fully understood',32,38,45,52],
+  ['la','Understands opposites',40,46,54,62],
+  ['la','Counts 5 objects',44,50,57,64],
+  ['la','Defines 5 words',50,57,64,72],
+  // Gross motor
+  ['gm','Lifts head briefly on tummy',0,0.4,0.8,1.3],
+  ['gm','Lifts head 45° on tummy',1,1.8,2.5,3.2],
+  ['gm','Holds head steady when held sitting',1.5,2.5,3.3,4.2],
+  ['gm','Lifts head 90° on tummy',2,2.7,3.3,4],
+  ['gm','Pushes chest up on arms',2.5,3.2,4,4.8],
+  ['gm','Rolls over',2.5,3.5,4.5,5.5],
+  ['gm','No head lag when pulled to sit',3,4,5,6],
+  ['gm','Sits without support',5,5.8,6.5,7.3],
+  ['gm','Stands holding on',6.5,7.8,9,10],
+  ['gm','Pulls to stand',7,8.5,9.5,10.5],
+  ['gm','Gets into sitting',7,8.5,9.5,11],
+  ['gm','Stands alone briefly',9,10.5,12,13],
+  ['gm','Stands alone well',10,11.5,13,14],
+  ['gm','Stoops and stands back up',10.5,12,13.5,15],
+  ['gm','Walks well',11,12.5,14,15],
+  ['gm','Walks backward',13,15,17,20],
+  ['gm','Runs',14,16,18.5,21],
+  ['gm','Walks up steps',14,17,20,22],
+  ['gm','Kicks a ball forward',15,18,21,24],
+  ['gm','Throws a ball overhand',16,20,24,28],
+  ['gm','Jumps with both feet',20,24,28,32],
+  ['gm','Broad jump',28,34,40,46],
+  ['gm','Balances on one foot, 1 s',30,36,42,48],
+  ['gm','Hops on one foot',36,42,48,56],
+  ['gm','Balances on one foot, 5 s',38,46,54,62],
+  ['gm','Walks heel to toe',42,50,58,66],
+  ['gm','Balances on one foot, 10 s',50,58,65,72],
+];
+
+const DOMAINS = [
+  {id:'ps', name:'Personal–social'},
+  {id:'fm', name:'Fine motor–adaptive'},
+  {id:'la', name:'Language'},
+  {id:'gm', name:'Gross motor'},
+];
+const ITEMS = MILESTONES.map((r,i)=>({i, d:r[0], name:r[1], p:r.slice(2)}));
+
+const STATUS = {
+  upcoming:'Advanced if passed',
+  window:'Typical window',
+  caution:'Caution if not passed',
+  expected:'Delay if not passed'
+};
+const EMPTY = {
+  on:'The age line doesn’t cross any milestone at this age.',
+  past:'No milestones are expected by 90% of children yet.',
+  next:'No new milestones begin within the next 6 months.'
+};
+
+/* ---------- Geometry ---------- */
+const SPLIT = 0.55;            // share of width given to 0–24 months
+const PADL = 14, PADR = 14, ROW = 20, HEAD = 30, AXIS_H = 46;
+const MAJOR = [0,12,24,36,48,60,72];
+const TICKS = [0,2,4,6,8,10,12,14,16,18,20,22,24,30,36,42,48,54,60,66,72];
+
+const $ = id => document.getElementById(id);
+const pane=$('pane'), chart=$('chart'), axis=$('axis'), axisWrap=$('axisWrap');
+const slider=$('slider'), select=$('ageSelect'), list=$('list');
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const phoneMQ = matchMedia('(max-width:600px), (pointer:coarse) and (max-height:500px)');
+const page = $('page');
+
+/* Birth date: entered in Settings and saved only on this device */
+const BIRTH_KEY = 'denverChart.birthDate';
+function loadBirth(){ try { return localStorage.getItem(BIRTH_KEY) || ''; } catch(e){ return ''; } }
+function saveBirth(v){ try { v ? localStorage.setItem(BIRTH_KEY, v) : localStorage.removeItem(BIRTH_KEY); } catch(e){} }
+function parseDate(v){ const [y,m,d] = (v||'').split('-').map(Number); return (y && m && d) ? new Date(y, m-1, d) : null; }
+function isoToday(){ const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`; }
+function monthsSince(birth, today = new Date()){
+  let m = (today.getFullYear() - birth.getFullYear())*12 + (today.getMonth() - birth.getMonth());
+  if (today.getDate() < birth.getDate()) m -= 1;
+  return Math.min(72, Math.max(0, m));
+}
+
+let birthStr = loadBirth();
+function todayAge(){ const b = parseDate(birthStr); return b ? monthsSince(b) : null; }
+let lastAutoAge = todayAge();
+let age = lastAutoAge ?? 12, tab = 'on', W = 720, rowEls = [], ageG = null, pillG = null, pillText = null;
+
+function x(a){
+  const iw = W - PADL - PADR;
+  const f = a <= 24 ? (a/24)*SPLIT : SPLIT + ((a-24)/48)*(1-SPLIT);
+  return PADL + f*iw;
+}
+function ageAt(px){
+  const iw = W - PADL - PADR;
+  const f = Math.min(1, Math.max(0, (px-PADL)/iw));
+  return f <= SPLIT ? (f/SPLIT)*24 : 24 + ((f-SPLIT)/(1-SPLIT))*48;
+}
+
+/* ---------- Percent & status ---------- */
+function pct(it, a){
+  const [p25,p50,p75,p90] = it.p;
+  const pts = [[p25-(p50-p25)*1.2,3],[p25,25],[p50,50],[p75,75],[p90,90],[p90+(p90-p75)*1.5,97]];
+  if (a <= pts[0][0]) return 1;
+  if (a >= pts[5][0]) return 99;
+  for (let k=1;k<pts.length;k++){
+    if (a <= pts[k][0]){
+      const [x0,y0]=pts[k-1], [x1,y1]=pts[k];
+      return y0 + (y1-y0)*(a-x0)/(x1-x0);
+    }
+  }
+  return 99;
+}
+const fmtPct = v => v < 3 ? '<3%' : v > 97 ? '>97%' : Math.round(v) + '%';
+function status(it, a){
+  const [p25,,p75,p90] = it.p;
+  if (a < p25) return 'upcoming';
+  if (a < p75) return 'window';
+  if (a <= p90) return 'caution';
+  return 'expected';
+}
+const fmtM = m => Number.isInteger(m) ? String(m) : m.toFixed(1);
+function ymLong(m){
+  if (m === 0) return 'Newborn';
+  const y = Math.floor(m/12), mo = m%12, parts=[];
+  if (y) parts.push(y + (y===1?' year':' years'));
+  if (mo) parts.push(mo + (mo===1?' month':' months'));
+  return parts.join(' ');
+}
+function ymShort(m){
+  const y = Math.floor(m/12), mo = m%12;
+  return mo ? `${y} y ${mo} m` : `${y} y`;
+}
+
+/* ---------- Text measuring for label placement ---------- */
+const mctx = document.createElement('canvas').getContext('2d');
+function textW(s){ mctx.font = '12px ' + getComputedStyle(document.body).fontFamily; return mctx.measureText(s).width; }
+
+/* ---------- Build chart ---------- */
+function anchorFor(m){ return m===0 ? 'start' : m===72 ? 'end' : 'middle'; }
+
+function build(){
+  W = Math.max(pane.clientWidth, phoneMQ.matches ? 620 : 720);
+
+  // Axis
+  let a = `<line x1="0" x2="${W}" y1="${AXIS_H-0.5}" y2="${AXIS_H-0.5}" class="axis-base"/>`;
+  MAJOR.forEach(m=>{
+    a += `<text x="${x(m)}" y="17" class="yr" text-anchor="${anchorFor(m)}">${m===0?'Birth':(m/12)+' y'}</text>`;
+  });
+  TICKS.forEach(m=>{
+    const major = MAJOR.includes(m);
+    a += `<line x1="${x(m)}" x2="${x(m)}" y1="${major?39:41}" y2="${AXIS_H}" class="tk"/>`;
+    a += `<text x="${x(m)}" y="35" class="mo" text-anchor="${anchorFor(m)}">${m}</text>`;
+  });
+  a += `<g id="pill" class="pill"><rect x="-26" y="24" width="52" height="17" rx="8.5"/><text x="0" y="36.5" text-anchor="middle" id="pillText"></text></g>`;
+  axis.setAttribute('width', W); axis.setAttribute('height', AXIS_H);
+  axis.setAttribute('viewBox', `0 0 ${W} ${AXIS_H}`);
+  axis.innerHTML = a;
+  axisWrap.style.width = W + 'px';
+
+  // Rows
+  let y = 6, rows = '', clips = '';
+  DOMAINS.forEach(d=>{
+    const items = ITEMS.filter(it=>it.d===d.id).sort((p,q)=>p.p[1]-q.p[1] || p.p[3]-q.p[3]);
+    rows += `<text x="${PADL}" y="${y+HEAD-11}" class="dname" style="fill:var(--${d.id})">${d.name}</text>`;
+    rows += `<line x1="0" x2="${W}" y1="${y+HEAD-5.5}" y2="${y+HEAD-5.5}" class="drule"/>`;
+    y += HEAD;
+    items.forEach(it=>{
+      const [p25,p50,p75,p90] = it.p;
+      const x1=x(p25), x2=x(p50), x3=x(p75), x4=x(p90), cy=y+ROW/2;
+      const bw = Math.max(x4-x1, 4);
+      const w = textW(it.name);
+      let tx = x4+7, anchor='start';
+      if (tx + w > W - 6){ tx = x1-7; anchor='end'; }
+      clips += `<clipPath id="cl${it.i}"><rect x="${x1}" y="${cy-5}" width="${bw}" height="10" rx="5"/></clipPath>`;
+      rows += `<g class="row" data-i="${it.i}" style="--c:var(--${it.d})">
+        <rect class="rowbg" x="0" y="${y}" width="${W}" height="${ROW}"/>
+        <rect class="bar" x="${x1}" y="${cy-5}" width="${bw}" height="10" rx="5"/>
+        <rect class="bar-hi" x="${x3}" y="${cy-5}" width="${Math.max(x4-x3,2)}" height="10" clip-path="url(#cl${it.i})"/>
+        <line class="tick" x1="${x2}" x2="${x2}" y1="${cy-7}" y2="${cy+7}"/>
+        <text class="lbl" x="${tx}" y="${cy+4}" text-anchor="${anchor}">${it.name}</text>
+      </g>`;
+      y += ROW;
+    });
+    y += 8;
+  });
+  const H = y + 6;
+
+  let grid = '';
+  TICKS.forEach(m=>{
+    grid += `<line x1="${x(m)}" x2="${x(m)}" y1="0" y2="${H}" class="${MAJOR.includes(m)?'g-major':'g-minor'}"/>`;
+  });
+
+  chart.setAttribute('width', W); chart.setAttribute('height', H);
+  chart.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  chart.innerHTML = `<defs>${clips}</defs>${grid}${rows}
+    <g id="ageG"><line class="ageglow" x1="0" x2="0" y1="0" y2="${H}"/><line class="ageline" x1="0" x2="0" y1="0" y2="${H}"/></g>`;
+
+  rowEls = [];
+  chart.querySelectorAll('.row').forEach(el=>{ rowEls[+el.dataset.i] = el; });
+  ageG = $('ageG'); pillG = $('pill'); pillText = $('pillText');
+}
+
+/* ---------- Update ---------- */
+function setAge(a, src){
+  age = Math.round(Math.min(72, Math.max(0, a)));
+
+  slider.value = age;
+  select.value = age;
+  slider.style.setProperty('--fill', `calc(${age/72} * (100% - var(--thumb)) + var(--thumb) / 2)`);
+  $('prev').disabled = age === 0;
+  $('next').disabled = age === 72;
+  $('ageNum').textContent = age;
+  $('ageUnit').textContent = age === 1 ? 'month' : 'months';
+  $('ageSub').textContent = age >= 12 ? ymLong(age) : (age === 0 ? 'Newborn' : 'Under 1 year');
+
+  const lx = x(age);
+  ageG.style.transform = `translateX(${lx}px)`;
+  pillG.style.transform = `translateX(${Math.min(W-28, Math.max(28, lx))}px)`;
+  pillText.textContent = age + ' mo';
+  axis.setAttribute('aria-valuenow', age);
+
+  ITEMS.forEach(it=>{
+    const el = rowEls[it.i]; if (!el) return;
+    const [p25,,,p90] = it.p;
+    el.classList.toggle('on', age >= p25 && age <= p90);
+    el.classList.toggle('past', age > p90);
+  });
+
+  renderList();
+  if (src !== 'chart') keepInView(lx, src === 'init');
+}
+
+function keepInView(lx, instant){
+  if (pane.scrollWidth <= pane.clientWidth + 1) return;
+  const left = pane.scrollLeft, w = pane.clientWidth;
+  if (lx < left + w*0.25 || lx > left + w*0.75){
+    pane.scrollTo({left: lx - w/2, behavior: (instant || reduceMotion) ? 'auto' : 'smooth'});
+  }
+}
+
+function renderList(){
+  const b = {on:[], past:[], next:[]};
+  ITEMS.forEach(it=>{
+    const [p25,,,p90] = it.p;
+    if (age >= p25 && age <= p90) b.on.push(it);
+    else if (age > p90) b.past.push(it);
+    else if (p25 - age <= 6) b.next.push(it);
+  });
+  $('c-on').textContent = b.on.length;
+  $('c-past').textContent = b.past.length;
+  $('c-next').textContent = b.next.length;
+  $('vsCount').textContent = b.on.length;
+
+  const ageTxt = age === 0 ? 'birth' : `${age} month${age===1?'':'s'}`;
+  $('caption').textContent = {
+    on:`Milestones the line crosses, with the share of children passing at ${ageTxt}.`,
+    past:`Milestones passed by more than 90% of children by ${ageTxt}.`,
+    next:`Milestones that start to appear in the 6 months after ${ageTxt}.`
+  }[tab];
+
+  const arr = b[tab];
+  if (!arr.length){ list.innerHTML = `<p class="empty">${EMPTY[tab]}</p>`; return; }
+
+  const sorter = {
+    on:(p,q)=>pct(q,age)-pct(p,age),
+    past:(p,q)=>q.p[3]-p.p[3],
+    next:(p,q)=>p.p[0]-q.p[0]
+  }[tab];
+
+  let html = '';
+  DOMAINS.forEach(d=>{
+    const g = arr.filter(it=>it.d===d.id).sort(sorter);
+    if (!g.length) return;
+    html += `<div class="group" style="--c:var(--${d.id})"><h3><i></i>${d.name} <span>${g.length}</span></h3><ul>`;
+    g.forEach(it=>{
+      const v = pct(it, age), st = status(it, age);
+      html += `<li class="item st-${st}" style="--c:var(--${it.d})">
+        <div class="item-row"><span class="name">${it.name}</span><span class="pct">${fmtPct(v)}</span></div>
+        <div class="meter" aria-hidden="true"><span class="fill" style="width:${v.toFixed(1)}%"></span><i style="left:75%"></i><i style="left:90%"></i></div>
+        <div class="meta"><span class="status">${STATUS[st]}</span><span class="range">${fmtM(it.p[0])}–${fmtM(it.p[3])} mo</span></div>
+      </li>`;
+    });
+    html += `</ul></div>`;
+  });
+  list.innerHTML = html;
+}
+
+/* ---------- Wiring ---------- */
+for (let m=0; m<=72; m++){
+  const o = document.createElement('option');
+  o.value = m;
+  o.textContent = m === 0 ? 'Birth (0 months)' : `${m} month${m===1?'':'s'}` + (m >= 12 ? ` (${ymShort(m)})` : '');
+  select.appendChild(o);
+}
+slider.addEventListener('input', e=>setAge(+e.target.value, 'slider'));
+select.addEventListener('change', e=>setAge(+e.target.value, 'select'));
+$('prev').addEventListener('click', ()=>setAge(age-1, 'button'));
+$('next').addEventListener('click', ()=>setAge(age+1, 'button'));
+
+let dragging = false;
+function fromPointer(e){
+  const r = axis.getBoundingClientRect();
+  setAge(ageAt(e.clientX - r.left), 'chart');
+}
+axis.addEventListener('pointerdown', e=>{ dragging = true; axis.setPointerCapture(e.pointerId); fromPointer(e); });
+axis.addEventListener('pointermove', e=>{ if (dragging) fromPointer(e); });
+axis.addEventListener('pointerup', ()=>{ dragging = false; });
+axis.addEventListener('pointercancel', ()=>{ dragging = false; });
+axis.setAttribute('aria-valuemin', 0); axis.setAttribute('aria-valuemax', 72);
+chart.addEventListener('click', e=>{
+  const r = chart.getBoundingClientRect();
+  setAge(ageAt(e.clientX - r.left), 'chart');
+});
+
+document.querySelectorAll('.tabs button').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    tab = btn.dataset.tab;
+    document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected', b===btn ? 'true' : 'false'));
+    list.scrollTop = 0;
+    renderList();
+  });
+});
+
+const controls = $('controls');
+function syncCtrlH(){ document.documentElement.style.setProperty('--ctrl-h', controls.offsetHeight + 'px'); }
+new ResizeObserver(syncCtrlH).observe(controls);
+
+/* Phone view switcher: Chart / Milestones */
+document.querySelectorAll('.viewswitch button').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    page.dataset.view = btn.dataset.view;
+    document.querySelectorAll('.viewswitch button').forEach(b=>b.setAttribute('aria-selected', b===btn ? 'true' : 'false'));
+    if (btn.dataset.view === 'chart') requestAnimationFrame(()=>{ build(); setAge(age, 'init'); });
+  });
+});
+
+/* Settings dialog */
+const settings = $('settings'), birthInput = $('birthInput'), birthHelp = $('birthHelp');
+$('aboutBody').innerHTML = document.querySelector('.note').innerHTML;
+function refreshBirthHelp(){
+  const a = todayAge();
+  birthHelp.textContent = a === null
+    ? 'Not set. The chart opens at 12 months.'
+    : `Age today: ${a === 0 ? 'under 1 month' : ymLong(a)}. Saved only on this device.`;
+}
+$('settingsBtn').addEventListener('click', ()=>{
+  birthInput.value = birthStr;
+  birthInput.max = isoToday();
+  refreshBirthHelp();
+  if (settings.showModal) settings.showModal();
+});
+$('birthSave').addEventListener('click', ()=>{
+  birthStr = birthInput.value;
+  saveBirth(birthStr);
+  lastAutoAge = todayAge();
+  refreshBirthHelp();
+  if (lastAutoAge !== null) setAge(lastAutoAge, 'button');
+  settings.close();
+});
+$('birthClear').addEventListener('click', ()=>{
+  birthStr = ''; birthInput.value = ''; saveBirth(''); lastAutoAge = null; refreshBirthHelp();
+});
+$('settingsClose').addEventListener('click', ()=>settings.close());
+settings.addEventListener('click', e=>{ if (e.target === settings) settings.close(); });
+
+/* When the app comes back to the screen on a later day, move to the new age */
+document.addEventListener('visibilitychange', ()=>{
+  if (document.visibilityState !== 'visible') return;
+  const a = todayAge();
+  if (a !== null && a !== lastAutoAge){ lastAutoAge = a; setAge(a, 'button'); }
+});
+
+/* Offline support (active once the app is on a website) */
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
+  navigator.serviceWorker.register('./sw.js').catch(()=>{});
+}
+
+let rt;
+function relayout(){
+  clearTimeout(rt);
+  rt = setTimeout(()=>{ build(); setAge(age, 'init'); }, 120);
+}
+window.addEventListener('resize', relayout);
+window.addEventListener('orientationchange', relayout);
+if (phoneMQ.addEventListener) phoneMQ.addEventListener('change', relayout);
+
+syncCtrlH();
+build();
+setAge(age, 'init');
+if (document.fonts && document.fonts.ready){
+  document.fonts.ready.then(()=>{ build(); setAge(age, 'init'); });
+}
+</script>
+</body>
+</html>
